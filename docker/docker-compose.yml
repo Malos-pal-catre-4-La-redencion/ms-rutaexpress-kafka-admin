@@ -16,7 +16,7 @@ x-zookeeper-common: &zookeeper-common
     ZOOKEEPER_INIT_LIMIT: 5
     ZOOKEEPER_SYNC_LIMIT: 2
     ZOOKEEPER_4LW_COMMANDS_WHITELIST: "ruok,stat,mntr"
-    ZOOKEEPER_SERVERS: "zookeeper1:2888:3888;2181,zookeeper2:2888:3888;2181,zookeeper3:2888:3888;2181"
+    ZOOKEEPER_SERVERS: "zookeeper1:2888:3888,zookeeper2:2888:3888,zookeeper3:2888:3888"
   networks:
     - kafka-net
 

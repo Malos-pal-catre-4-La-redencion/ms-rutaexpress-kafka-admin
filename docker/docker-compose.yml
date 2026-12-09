@@ -166,7 +166,8 @@ services:
 
 networks:
   kafka-net:
-    driver: bridge
+    name: rutaexpress_kafka-net
+    external: true
 
 volumes:
   zookeeper1-log:

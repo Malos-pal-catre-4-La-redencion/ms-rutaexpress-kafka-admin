@@ -10,13 +10,13 @@ name: rutaexpress-kafka
 x-zookeeper-common: &zookeeper-common
   image: confluentinc/cp-zookeeper:7.6.1
   restart: unless-stopped
-  environment: &zookeeper-env
-    ZOOKEEPER_CLIENT_PORT: 2181
-    ZOOKEEPER_TICK_TIME: 2000
-    ZOOKEEPER_INIT_LIMIT: 5
-    ZOOKEEPER_SYNC_LIMIT: 2
-    ZOOKEEPER_4LW_COMMANDS_WHITELIST: "ruok,stat,mntr"
-    ZOOKEEPER_SERVERS: "zookeeper1:2888:3888,zookeeper2:2888:3888,zookeeper3:2888:3888"
+  # La imagen de Confluent NO arma el ensemble a partir de ZOOKEEPER_SERVERS +
+  # ZOOKEEPER_SERVER_ID (solo genera una línea "server.<ID>=<lo que le pongas>",
+  # sin separar por nodo), así que cada contenedor usa su propio
+  # zookeeper.properties ya armado (ver ./zk-config) con las 3 líneas
+  # server.1/2/3 correctas, y se salta el "configure" automático de la imagen.
+  entrypoint: ["zookeeper-server-start"]
+  command: ["/etc/kafka/zookeeper.properties"]
   networks:
     - kafka-net
 
@@ -46,11 +46,9 @@ services:
     <<: *zookeeper-common
     container_name: zookeeper1
     hostname: zookeeper1
-    environment:
-      <<: *zookeeper-env
-      ZOOKEEPER_SERVER_ID: 1
     volumes:
-      - zookeeper1-data:/var/lib/zookeeper/data
+      - ./zk-config/zookeeper1.properties:/etc/kafka/zookeeper.properties:ro
+      - ./zk-data/zk1:/var/lib/zookeeper/data
       - zookeeper1-log:/var/lib/zookeeper/log
     healthcheck:
       test: ["CMD-SHELL", "echo srvr | nc -w 2 localhost 2181 | grep Mode"]
@@ -63,11 +61,9 @@ services:
     <<: *zookeeper-common
     container_name: zookeeper2
     hostname: zookeeper2
-    environment:
-      <<: *zookeeper-env
-      ZOOKEEPER_SERVER_ID: 2
     volumes:
-      - zookeeper2-data:/var/lib/zookeeper/data
+      - ./zk-config/zookeeper2.properties:/etc/kafka/zookeeper.properties:ro
+      - ./zk-data/zk2:/var/lib/zookeeper/data
       - zookeeper2-log:/var/lib/zookeeper/log
     healthcheck:
       test: ["CMD-SHELL", "echo srvr | nc -w 2 localhost 2181 | grep Mode"]
@@ -80,11 +76,9 @@ services:
     <<: *zookeeper-common
     container_name: zookeeper3
     hostname: zookeeper3
-    environment:
-      <<: *zookeeper-env
-      ZOOKEEPER_SERVER_ID: 3
     volumes:
-      - zookeeper3-data:/var/lib/zookeeper/data
+      - ./zk-config/zookeeper3.properties:/etc/kafka/zookeeper.properties:ro
+      - ./zk-data/zk3:/var/lib/zookeeper/data
       - zookeeper3-log:/var/lib/zookeeper/log
     healthcheck:
       test: ["CMD-SHELL", "echo srvr | nc -w 2 localhost 2181 | grep Mode"]
@@ -175,11 +169,8 @@ networks:
     driver: bridge
 
 volumes:
-  zookeeper1-data:
   zookeeper1-log:
-  zookeeper2-data:
   zookeeper2-log:
-  zookeeper3-data:
   zookeeper3-log:
   kafka1-data:
   kafka2-data:

@@ -1,41 +1,91 @@
 name: rutaexpress-kafka
 
-# Arquitectura: 1 Zookeeper (coordina metadata del clúster y elección de
-# controller) + 3 brokers Kafka (cada tópico se reparte en particiones
-# replicadas entre ellos, así que si un broker cae los otros dos siguen
-# sirviendo esa partición sin pérdida de datos) + Kafka-UI para administrar
-# y observar tópicos, particiones, consumer groups, offsets y lag.
+# Arquitectura: 3 Zookeeper (ensemble con elección de líder propio; tolera la
+# caída de 1 nodo sin perder quórum) + 3 brokers Kafka (cada tópico se
+# reparte en particiones replicadas entre ellos, así que si un broker cae
+# los otros dos siguen sirviendo esa partición sin pérdida de datos) +
+# Kafka-UI para administrar y observar tópicos, particiones, consumer
+# groups, offsets y lag.
+
+x-zookeeper-common: &zookeeper-common
+  image: confluentinc/cp-zookeeper:7.6.1
+  restart: unless-stopped
+  environment: &zookeeper-env
+    ZOOKEEPER_CLIENT_PORT: 2181
+    ZOOKEEPER_TICK_TIME: 2000
+    ZOOKEEPER_INIT_LIMIT: 5
+    ZOOKEEPER_SYNC_LIMIT: 2
+    ZOOKEEPER_4LW_COMMANDS_WHITELIST: "ruok,stat,mntr"
+    ZOOKEEPER_SERVERS: "zookeeper1:2888:3888;2181,zookeeper2:2888:3888;2181,zookeeper3:2888:3888;2181"
+  networks:
+    - kafka-net
 
 x-kafka-common: &kafka-common
   image: confluentinc/cp-kafka:7.6.1
   restart: unless-stopped
   depends_on:
-    zookeeper:
+    zookeeper1:
+      condition: service_healthy
+    zookeeper2:
+      condition: service_healthy
+    zookeeper3:
       condition: service_healthy
   environment: &kafka-env
-    KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+    KAFKA_ZOOKEEPER_CONNECT: zookeeper1:2181,zookeeper2:2181,zookeeper3:2181
     KAFKA_INTER_BROKER_LISTENER_NAME: INTERNO
     KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNO:PLAINTEXT,EXTERNO:PLAINTEXT
-    # Con 3 brokers la plataforma soporta tópicos con factor de
-    # replicación 3 (el que exige la pauta) y tolera la caída de hasta 2.
     KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 3
     KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 3
     KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 2
-    KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"  # los tópicos solo se crean vía ms-kafka-admin
+    KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
   networks:
     - kafka-net
 
 services:
-  zookeeper:
-    image: confluentinc/cp-zookeeper:7.6.1
-    container_name: zookeeper
-    restart: unless-stopped
+  zookeeper1:
+    <<: *zookeeper-common
+    container_name: zookeeper1
+    hostname: zookeeper1
     environment:
-      ZOOKEEPER_CLIENT_PORT: 2181
-      ZOOKEEPER_TICK_TIME: 2000
-      ZOOKEEPER_4LW_COMMANDS_WHITELIST: "ruok,stat,mntr"
-    networks:
-      - kafka-net
+      <<: *zookeeper-env
+      ZOOKEEPER_SERVER_ID: 1
+    volumes:
+      - zookeeper1-data:/var/lib/zookeeper/data
+      - zookeeper1-log:/var/lib/zookeeper/log
+    healthcheck:
+      test: ["CMD-SHELL", "echo srvr | nc -w 2 localhost 2181 | grep Mode"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+      start_period: 20s
+
+  zookeeper2:
+    <<: *zookeeper-common
+    container_name: zookeeper2
+    hostname: zookeeper2
+    environment:
+      <<: *zookeeper-env
+      ZOOKEEPER_SERVER_ID: 2
+    volumes:
+      - zookeeper2-data:/var/lib/zookeeper/data
+      - zookeeper2-log:/var/lib/zookeeper/log
+    healthcheck:
+      test: ["CMD-SHELL", "echo srvr | nc -w 2 localhost 2181 | grep Mode"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+      start_period: 20s
+
+  zookeeper3:
+    <<: *zookeeper-common
+    container_name: zookeeper3
+    hostname: zookeeper3
+    environment:
+      <<: *zookeeper-env
+      ZOOKEEPER_SERVER_ID: 3
+    volumes:
+      - zookeeper3-data:/var/lib/zookeeper/data
+      - zookeeper3-log:/var/lib/zookeeper/log
     healthcheck:
       test: ["CMD-SHELL", "echo srvr | nc -w 2 localhost 2181 | grep Mode"]
       interval: 10s
@@ -116,7 +166,7 @@ services:
     environment:
       KAFKA_CLUSTERS_0_NAME: rutaexpress
       KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka1:19092,kafka2:19093,kafka3:19094
-      KAFKA_CLUSTERS_0_ZOOKEEPER: zookeeper:2181
+      KAFKA_CLUSTERS_0_ZOOKEEPER: zookeeper1:2181,zookeeper2:2181,zookeeper3:2181
     networks:
       - kafka-net
 
@@ -125,6 +175,12 @@ networks:
     driver: bridge
 
 volumes:
+  zookeeper1-data:
+  zookeeper1-log:
+  zookeeper2-data:
+  zookeeper2-log:
+  zookeeper3-data:
+  zookeeper3-log:
   kafka1-data:
   kafka2-data:
   kafka3-data:
